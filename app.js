@@ -3,7 +3,7 @@
 var REGIONS=["North America","Europe","Asia","Middle East","Latin America","Africa","Oceania"];
 var TYPES=["International","Regional","Country-level"];
 var TYPE_COL=["#4f46e5","#0ea5e9","#f59e0b"];
-var TOPICS=[["heart_failure","Heart Failure"],["diabetes_mellitus","Diabetes Mellitus"],["glucose_metabolism_disorders","Glucose Metabolism Disorders"],["cardiology","Cardiology"],["endocrinology","Endocrinology"]];
+var TOPICS=[["heart_failure","Heart Failure"],["diabetes_mellitus","Diabetes Mellitus"],["glucose_metabolism_disorders","Glucose Metabolism Disorders"],["cardiology","Cardiology"],["endocrinology","Endocrinology"],["hiv","HIV"]];
 var TOPIC_NAME={};TOPICS.forEach(function(t){TOPIC_NAME[t[0]]=t[1];});
 var PAGE_SIZE=50;
 var COLS={
@@ -13,8 +13,8 @@ var COLS={
  metrics:["Expert","Pubs","Citations","h-index","Trials","Sub-focus"],
  engagement:["Expert","Regions engagement","Languages Spoken","Disease Area Expertise","FMV"]};
 var NUMC={Index:1,Points:1,Pubs:1,Citations:1,"h-index":1};
-var S=[],POOLS={},PROFILES=[],META={},EDGES=[],SUMMARY={},SNAP="";
-var st={view:"home",topic:"heart_failure",cols:"all",q:"",sort:"index",region:"all",country:"all",typ:"all",pg:0,pid:"0"};
+var S=[],POOLS={},PROFILES=[],META={},EDGES=[],SUMMARY={},SNAP="",HIVF={len:{},pres:{},pres_unscored:[],len_trials:[]};
+var st={view:"home",topic:"heart_failure",cols:"all",q:"",sort:"index",region:"all",country:"all",typ:"all",pg:0,pid:"0",list:"all"};
 
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function fmt(n){return Number(n).toLocaleString("en-US");}
@@ -62,11 +62,11 @@ function table(cols,rows,numCols){
 function bl(items){return '<ul class="bl">'+items.map(function(i){return '<li>'+esc(i)+'</li>';}).join("")+'</ul>';}
 function section(h,cap,body,id){return '<section'+(id?' id="sec-'+id+'"':'')+'><h2>'+esc(h)+'</h2>'+(cap?'<p class="cap">'+esc(cap)+'</p>':'')+body+'</section>';}
 function seg(opts,cur,attr){return '<div class="seg">'+opts.map(function(o){return '<button data-'+attr+'="'+esc(o[0])+'"'+(o[0]===cur?' class="on"':'')+'>'+esc(o[1])+'</button>';}).join("")+'</div>';}
-function network(rows){
+function network(rows,EDGES,label){
   var W=1200,H=560,cx=600,cy=280,R=220;
   var pts=rows.map(function(r,i){var a=2*Math.PI*i/rows.length-Math.PI/2;return{x:cx+R*Math.cos(a),y:cy+R*Math.sin(a),a:a,r:r};});
   var maxW=Math.max.apply(null,EDGES.map(function(e){return e[2];}));
-  var s='<svg width="100%" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Co-authorship network among the top 25 heart failure experts">';
+  var s='<svg width="100%" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Co-authorship network among the top 25 '+esc(label||"Heart Failure")+' experts">';
   EDGES.forEach(function(e){s+='<line x1="'+pts[e[0]].x+'" y1="'+pts[e[0]].y+'" x2="'+pts[e[1]].x+'" y2="'+pts[e[1]].y+'" stroke="#4f46e5" stroke-opacity="'+(0.25+0.6*e[2]/maxW)+'" stroke-width="'+(1+5*e[2]/maxW)+'"/>';});
   pts.forEach(function(p){
     var right=Math.cos(p.a)>=0,lx=cx+(R+16)*Math.cos(p.a),ly=cy+(R+16)*Math.sin(p.a),last=nm(p.r).split(" ").slice(-1)[0];
@@ -75,6 +75,10 @@ function network(rows){
   return s+'</svg>';
 }
 
+/* ---------- HIV lists ---------- */
+function inList(r){if(st.topic!=="hiv"||st.list==="all")return true;var m=st.list==="len"?HIVF.len:HIVF.pres;return m[String(r[0])]!==undefined;}
+function lenCell(r){var x=HIVF.len[String(r[0])];if(!x)return"—";var t=[];if(x[0])t.push(x[0]+" lenacapavir paper"+(x[0]===1?"":"s")+(x[1]?" ("+x[1]+" first/last)":""));if(x[2])t.push("Trial lead: "+x[2]);return "Yes · "+t.join(" · ");}
+function presCell(r){var x=HIVF.pres[String(r[0])];return x?"Yes ("+x+")":"—";}
 /* ---------- derived data ---------- */
 var allNames=null;
 function totalPeople(){
@@ -93,7 +97,7 @@ function home(){
   var topic=st.topic,pool=POOLS[topic],ranks=ranksFor(topic),meta=META.meta[topic],sm=SUMMARY[topic];
   var f=st.q.trim().toLowerCase(),idx={index:6,points:7,pubs:8,cites:9,h:10,trials:11},k=idx[st.sort];
   var rows=pool.filter(function(r){
-    return(st.region==="all"||r[4]===Number(st.region))&&(st.country==="all"||S[r[3]]===st.country)&&(st.typ==="all"||r[5]===Number(st.typ))&&
+    return inList(r)&&(st.region==="all"||r[4]===Number(st.region))&&(st.country==="all"||S[r[3]]===st.country)&&(st.typ==="all"||r[5]===Number(st.typ))&&
     (!f||(nm(r)+" "+S[r[2]]+" "+S[r[3]]+" "+join(r[13])+" "+join(r[16])+" "+regs(r)+" "+join(r[15])).toLowerCase().indexOf(f)>=0);
   }).sort(function(a,b){return(b[k]-a[k])||(a[0]-b[0]);});
   var pages=Math.max(1,Math.ceil(rows.length/PAGE_SIZE)),page=Math.min(st.pg,pages-1),shown=rows.slice(page*PAGE_SIZE,page*PAGE_SIZE+PAGE_SIZE);
@@ -103,7 +107,7 @@ function home(){
   var regionOpts='<option value="all">All regions</option>'+REGIONS.map(function(g,i){return '<option value="'+i+'"'+(st.region===String(i)?" selected":"")+'>'+esc(g+" ("+(sm.by_region[g]||0)+")")+'</option>';}).join("");
   var typeOpts='<option value="all">All types</option>'+TYPES.map(function(g,i){return '<option value="'+i+'"'+(st.typ===String(i)?" selected":"")+'>'+esc(g+" ("+(sm.by_type[g]||0)+")")+'</option>';}).join("");
   var sortOpts=[["index","KLB Index (0–100)"],["points","KLB Points"],["pubs","Publications"],["cites","Citations"],["h","h-index"],["trials","Clinical trials"]].map(function(o){return '<option value="'+o[0]+'"'+(st.sort===o[0]?" selected":"")+'>'+o[1]+'</option>';}).join("");
-  var cols=COLS[st.cols]||COLS.all;
+  var cols=(COLS[st.cols]||COLS.all).slice();if(topic==="hiv"&&(st.cols==="all"||st.cols==="profile"))cols=cols.concat(["Lenacapavir KOL","From presentation"]);
   function cell(c,r){switch(c){
     case"Expert":return link(nm(r),r[19]);
     case"Institution":return esc(S[r[2]]);
@@ -122,15 +126,18 @@ function home(){
     case"KLB Index Score/Rank":{var rr=ranks[r[0]-1],s=r[6].toFixed(1)+" / #"+r[0];if(filtering&&r[4]>=0)s+=" · #"+rr[0]+" "+REGIONS[r[4]];if(filtering&&S[r[3]])s+=" · #"+rr[1]+" "+S[r[3]];return esc(s);}
     case"Disease Area Expertise":return esc(join(r[16]));
     case"FMV":return fmv(r[6]);
+    case"Lenacapavir KOL":return esc(lenCell(r));
+    case"From presentation":return esc(presCell(r));
     default:return"";}}
-  var h='<p>'+esc("Global coverage: "+fmt(totalPeople())+" distinct experts across five boards, seeded region by region and country by country so that North America, Europe, Asia, the Middle East, Latin America, Africa and Oceania are all represented. Each expert's Index is a percentile score within the whole global pool of the board; rank within region and country appear when a Region or Country filter is set.")+'</p>';
+  var h='<p>'+esc("Global coverage: "+fmt(totalPeople())+" distinct experts across six boards, seeded region by region and country by country so that North America, Europe, Asia, the Middle East, Latin America, Africa and Oceania are all represented. Each expert's Index is a percentile score within the whole global pool of the board; rank within region and country appear when a Region or Country filter is set.")+'</p>';
   var cap=meta[0]?fmt(meta[0])+" PubMed records (MeSH Major Topic, 2021–2026) · "+fmt(meta[1])+" distinct authors · global scored pool of "+fmt(meta[3])+" experts from "+sm.countries+" countries":"Broad global pool: "+fmt(meta[3])+" experts from "+sm.countries+" countries, seeded from 2021–2026 output in the OpenAlex subfield (global and per country), scored on PubMed MeSH Major records";
   var lb=seg(TOPICS,topic,"topic")+
    '<div class="filters"><div><label>Search</label><input id="f-q" type="search" placeholder="Name, institution, country, focus" value="'+esc(st.q)+'"></div>'+
    '<div><label>Region</label><select id="f-region">'+regionOpts+'</select></div>'+
    '<div><label>Country</label><select id="f-country">'+countryOpts+'</select></div>'+
    '<div><label>Type</label><select id="f-typ">'+typeOpts+'</select></div>'+
-   '<div><label>Sort by</label><select id="f-sort">'+sortOpts+'</select></div></div>'+
+   '<div><label>Sort by</label><select id="f-sort">'+sortOpts+'</select></div>'+
+   (topic==="hiv"?'<div><label>HIV list</label><select id="f-list">'+[["all","All HIV KOLs ("+pool.length+")"],["len","Lenacapavir KOLs ("+Object.keys(HIVF.len).length+")"],["pres","From presentation ("+Object.keys(HIVF.pres).length+")"]].map(function(o){return '<option value="'+o[0]+'"'+(st.list===o[0]?" selected":"")+'>'+esc(o[1])+'</option>';}).join("")+'</select></div>':'')+'</div>'+
    seg([["all","All 17 columns"],["profile","Profile"],["scores","Scores"],["metrics","Metrics"],["engagement","Engagement"]],st.cols,"cols")+
    '<p>'+esc(fmt(rows.length)+" of "+fmt(pool.length)+" experts match · showing "+(rows.length?page*PAGE_SIZE+1:0)+"–"+Math.min(rows.length,page*PAGE_SIZE+PAGE_SIZE)+" · page "+(page+1)+" of "+pages+(filtering?" · KLB Index Score/Rank also shows rank within region and country":""))+'</p>'+
    table(cols,shown.map(function(r){return cols.map(function(c){return cell(c,r);});}),NUMC)+
@@ -149,7 +156,19 @@ function home(){
     var items=[["Institution",esc(S[r[2]])],["Country",esc(S[r[3]])],["Type",TYPES[r[5]]],["KLB Index Score/Rank",r[6].toFixed(1)+" / #"+r[0]],["Badge",'<span class="badge">'+esc(badgeCell(r))+'</span>'],["Pubs / citations / h-index",fmt(r[8])+" / "+fmt(r[9])+" / "+r[10]],["Trials",r[11]+" ("+r[12]+" ongoing)"],["Regions engagement",esc(regs(r))],["Languages Spoken",esc(join(r[15])+" (est.)")],["Disease Area Expertise",esc(join(r[16]))],["FMV",fmv(r[6])]];
     return '<div class="card"><h4>'+r[0]+". "+esc(nm(r))+'</h4><dl>'+items.map(function(i){return '<dt>'+i[0]+'</dt><dd>'+i[1]+'</dd>';}).join("")+'</dl>'+(r[19]>=0?'<p><button class="btn" data-open="'+r[19]+'">Open profile</button></p>':'')+'</div>';
   }).join("")+'</div>');
-  if(topic==="heart_failure")h+=section("Co-authorship network · top 25 Heart Failure","30 strongest links by shared HF papers 2021–2026; node size = KLB Index",network(POOLS.heart_failure.slice(0,25)));
+  if(topic==="heart_failure")h+=section("Co-authorship network · top 25 Heart Failure","30 strongest links by shared HF papers 2021–2026; node size = KLB Index",network(POOLS.heart_failure.slice(0,25),EDGES,"Heart Failure"));
+  if(topic==="hiv"){
+    var lenRows=pool.filter(function(r){return HIVF.len[String(r[0])]!==undefined;});
+    h+=section("Lenacapavir KOLs · "+lenRows.length+" experts","HIV board experts with 3+ lenacapavir PubMed papers, or 2+ with one as first or last author, or named as lead investigator on a lenacapavir study on ClinicalTrials.gov. Company employees are excluded. Ranked by HIV KLB Index. Use HIV list = Lenacapavir KOLs to filter the leaderboard.",
+      table(["HIV rank","Expert","Institution","Country","Type","KLB Index","FMV","Lenacapavir evidence"],lenRows.map(function(r){var x=HIVF.len[String(r[0])];return["#"+r[0],link(nm(r),r[19]),esc(S[r[2]]),esc(S[r[3]]||"Not resolved"),TYPES[r[5]],r[6].toFixed(1),fmv(r[6]),esc((x[0]?x[0]+" papers, "+x[1]+" first/last":"")+(x[2]?(x[0]?" · ":"")+"Trial lead: "+x[2]:""))];}),{"KLB Index":1}));
+    if(HIVF.len_trials.length)h+=section("Lenacapavir studies on ClinicalTrials.gov · "+HIVF.len_trials.length,"Industry studies list only a sponsor study director, so their investigators are found through the lenacapavir publications.",
+      table(["NCT ID","Study","Status","Sponsor","Lead investigator","Site countries"],HIVF.len_trials.map(function(t){return[esc(t.nct),esc(t.name||"—"),esc(t.status.replace(/_/g," ").toLowerCase()),esc(t.sponsor),esc(t.lead||"Sponsor study director"),String(t.countries)];}),{"Site countries":1}));
+    var pr=[];pool.forEach(function(r){var x=HIVF.pres[String(r[0])];if(x)pr.push([esc(x),link(nm(r),r[19]),esc(S[r[3]]||""),"#"+r[0],r[6].toFixed(1),fmv(r[6]),esc(lenCell(r))]);});
+    HIVF.pres_unscored.forEach(function(u){pr.push([esc(u.name),esc(u.name)+" · From presentation (not scored)",esc(u.country),"","","",""]);});
+    h+=section("Doctors from the presentation · "+pr.length,"All "+pr.length+" names in the Global HIV KOL presentation, matched by name and country to the scored HIV board. Blank cells are not scored; see the note below.",
+      table(["Name in presentation","Matched expert","Country","HIV rank","KLB Index","FMV","Lenacapavir KOL"],pr,{"KLB Index":1})+HIVF.pres_unscored.map(function(u){return '<p class="muted">'+esc(u.name+": "+u.note)+'</p>';}).join(""));
+    if(META.edges_hiv&&META.edges_hiv.length)h+=section("Co-authorship network · top 25 HIV","30 strongest links by shared HIV papers 2021–2026; node size = KLB Index",network(pool.slice(0,25),META.edges_hiv,"HIV"));
+  }
   return h;
 }
 
@@ -160,7 +179,7 @@ function profiles(){
   var last=p.n.split(" ").slice(-1)[0];
   var bio=p.n+" is affiliated with "+p.inst+(p.cc?" ("+p.cc+")":"")+". From 2021 to 2026 PubMed indexes "+p.tp[0]+" "+TOPIC_NAME[p.t0]+" publications with "+last+" as an author, "+p.tp[1]+" as first or last author"+(p.j.length?", most often in "+p.j.join(", "):"")+". "+(p.tp[3]>0?p.tp[3]+" of them are guidelines, consensus or scientific statements, and ":"")+p.tp[4]+" draw on registries or large real-world datasets. OpenAlex credits "+fmt(p.m[14])+" works with "+fmt(p.m[0])+" citations (h-index "+p.m[1]+"). ClinicalTrials.gov names "+last+" on "+p.tr[0]+" registered "+(p.tr[0]===1?"study":"studies")+" ("+p.tr[1]+" ongoing).";
   var sorted=PROFILES.map(function(x,i){return{v:String(i),l:x.n+" · "+(x.cc||"country not resolved")};}).sort(function(a,b){return a.l.localeCompare(b.l);});
-  var h=section("Choose an expert",PROFILES.length+" profiles: the top 10 of every board plus the top 3 of every region in every board. Every other expert is in the leaderboard.",
+  var h=section("Choose an expert",PROFILES.length+" profiles: the top 10 of every board plus the top 3 of every region in every board, plus, for HIV, every doctor from the presentation and the top 10 Lenacapavir KOLs. Every other expert is in the leaderboard.",
     '<select class="big" id="f-pid">'+sorted.map(function(o){return '<option value="'+o.v+'"'+(o.v===st.pid?" selected":"")+'>'+esc(o.l)+'</option>';}).join("")+'</select>');
   var ini=p.n.split(/\s+/).filter(Boolean).slice(0,2).map(function(w){return w[0];}).join("").toUpperCase();
   var head='<div class="prof-head"><span class="avatar">'+esc(ini)+'</span><span class="muted">'+esc(p.inst+" · "+p.sp+" · "+(p.cc||"country not resolved")+(p.rg?" · "+p.rg:""))+'</span>'+
@@ -202,7 +221,7 @@ function how(){
    ["NIH iCite","Citations per PMID for topic papers, first/last-author citations, field-normalized rate"],
    ["OpenAlex","Author IDs, career citations, citations by year, h-index, works 2021–2025 (h5, g5, CPP), institution history, per-country seeding of broad pools"],
    ["ClinicalTrials.gov API v2","Studies naming the expert as overall official, central contact or responsible investigator; status, phase and site countries"]].map(function(r){return r.map(esc);}))+
-   '<p>'+esc('Topics use PubMed MeSH Major Topic, 2021–2026: "heart failure", "diabetes mellitus" (type 2 dominant) and "glucose metabolism disorders". Broad Cardiology and Endocrinology use the OpenAlex subfields 2705 and 2712 for seeding and "cardiovascular diseases" / "endocrine system diseases" MeSH Major records for scoring. Snapshot: '+SNAP+".")+'</p>',"data");
+   '<p>'+esc('Topics use PubMed MeSH Major Topic, 2021–2026: "heart failure", "diabetes mellitus" (type 2 dominant) and "glucose metabolism disorders"; the HIV board uses "HIV Infections" OR "HIV" (MeSH Major Topic), with a Lenacapavir KOL flag from lenacapavir PubMed records and ClinicalTrials.gov lenacapavir studies, plus every doctor named in the Global HIV KOL presentation. Broad Cardiology and Endocrinology use the OpenAlex subfields 2705 and 2712 for seeding and "cardiovascular diseases" / "endocrine system diseases" MeSH Major records for scoring. Snapshot: '+SNAP+".")+'</p>',"data");
   h+=section("Global pool and seeding","",bl([
    "Topic boards: candidates are seeded in three layers from every author in the topic's PubMed records: the global top 150 by KLB Points; a quota per region (North America 120, Europe 60, Asia 60, Middle East 40, Latin America 40, Africa 30, Oceania 30); and a quota per country of at least 6, or more in proportion to the country's share of authors. Region and country seeds need at least 6 topic papers and 2 as first or last author.",
    "Broad boards: the global top 120 authors by 2021–2026 output in the OpenAlex subfield, plus each of 55 countries' top authors (at least 5, more in proportion to the country's share of works), counted only when the author's latest OpenAlex institution is in that country.",
@@ -254,11 +273,11 @@ function how(){
    "Broad boards match PubMed records by author name (with a country filter for common surnames); the name match can miss name variants or add namesakes, and such rows are flagged.",
    "Type and Regions engagement rely on PubMed affiliations; papers without affiliation data are skipped, and ClinicalTrials.gov rarely lists site investigators, so trial counts and trial regions are lower bounds.",
    "Languages are estimates. Society leadership roles are not assessed. Newest 2026 papers may lack MeSH indexing.",
-   "h5 and CPP were pulled from OpenAlex works 2021–2025 for every expert in this snapshot."]),"limits");
+   "h5 and CPP were pulled from OpenAlex works 2021–2025 for every expert on the Cardiology and Endocrinology boards. HIV board (snapshot 17 Dec 2026): h5 and CPP were pulled for the top-priority experts within the daily OpenAlex budget; the rest show h5/CPP pending and are scored at the pool median for those two sub-scores. Lenacapavir industry studies list only a sponsor study director, so Lenacapavir KOLs come mainly from publications. One presentation name (M. A. Wainberg) could not be scored."]),"limits");
   return h;
 }
 function about(){
-  return section("About Us","",'<p>'+esc("ExpertGrid-KOL Leader Board ranks key opinion leaders in Cardiology and Endocrinology worldwide with a transparent, reproducible method inspired by ScienceLeadR-style expert profiles. It is an independent prototype and is not affiliated with ScienceLeadR. Coverage is global: "+fmt(totalPeople())+" distinct experts across five boards, drawn from North America, Europe, Asia, the Middle East, Latin America, Africa and Oceania, each tagged as an International, Regional or Country-level KOL. Every figure comes from public scholarly sources (PubMed, NIH iCite, OpenAlex and ClinicalTrials.gov) pulled on "+SNAP+". Rankings and single profiles can be regenerated on request, and the full method is in How it Works.")+'</p>');
+  return section("About Us","",'<p>'+esc("ExpertGrid-KOL Leader Board ranks key opinion leaders in Cardiology, Endocrinology and HIV worldwide with a transparent, reproducible method inspired by ScienceLeadR-style expert profiles. It is an independent prototype and is not affiliated with ScienceLeadR. Coverage is global: "+fmt(totalPeople())+" distinct experts across six boards, drawn from North America, Europe, Asia, the Middle East, Latin America, Africa and Oceania, each tagged as an International, Regional or Country-level KOL. Every figure comes from public scholarly sources (PubMed, NIH iCite, OpenAlex and ClinicalTrials.gov) pulled on "+SNAP+". Rankings and single profiles can be regenerated on request, and the full method is in How it Works.")+'</p>');
 }
 
 /* ---------- render + events ---------- */
@@ -277,14 +296,14 @@ main.addEventListener("click",function(e){
   if(t.hasAttribute("data-open")){setView("profiles",t.getAttribute("data-open"));return;}
   if(t.hasAttribute("data-goto")){setView(t.getAttribute("data-goto"));return;}
   if(t.hasAttribute("data-scroll")){var el=document.getElementById("sec-"+t.getAttribute("data-scroll"));if(el)el.scrollIntoView({behavior:"smooth"});return;}
-  if(t.hasAttribute("data-topic")){st.topic=t.getAttribute("data-topic");st.country="all";st.pg=0;}
+  if(t.hasAttribute("data-topic")){st.topic=t.getAttribute("data-topic");st.country="all";st.pg=0;st.list="all";}
   if(t.hasAttribute("data-cols"))st.cols=t.getAttribute("data-cols");
   if(t.hasAttribute("data-pg")){var pages=Math.max(1,Math.ceil(currentRows()/PAGE_SIZE)),a=t.getAttribute("data-pg"),pg=Math.min(st.pg,pages-1);st.pg=a==="first"?0:a==="prev"?Math.max(0,pg-1):a==="next"?Math.min(pages-1,pg+1):pages-1;}
   render();
 });
 function currentRows(){
   var pool=POOLS[st.topic],f=st.q.trim().toLowerCase();
-  return pool.filter(function(r){return(st.region==="all"||r[4]===Number(st.region))&&(st.country==="all"||S[r[3]]===st.country)&&(st.typ==="all"||r[5]===Number(st.typ))&&(!f||(nm(r)+" "+S[r[2]]+" "+S[r[3]]+" "+join(r[13])+" "+join(r[16])+" "+regs(r)+" "+join(r[15])).toLowerCase().indexOf(f)>=0);}).length;
+  return pool.filter(function(r){return inList(r)&&(st.region==="all"||r[4]===Number(st.region))&&(st.country==="all"||S[r[3]]===st.country)&&(st.typ==="all"||r[5]===Number(st.typ))&&(!f||(nm(r)+" "+S[r[2]]+" "+S[r[3]]+" "+join(r[13])+" "+join(r[16])+" "+regs(r)+" "+join(r[15])).toLowerCase().indexOf(f)>=0);}).length;
 }
 main.addEventListener("input",function(e){if(e.target.id==="f-q"){st.q=e.target.value;st.pg=0;render(true);}});
 main.addEventListener("change",function(e){
@@ -293,6 +312,7 @@ main.addEventListener("change",function(e){
   else if(id==="f-country"){st.country=v;st.pg=0;}
   else if(id==="f-typ"){st.typ=v;st.pg=0;}
   else if(id==="f-sort"){st.sort=v;st.pg=0;}
+  else if(id==="f-list"){st.list=v;st.pg=0;}
   else if(id==="f-pid"){st.pid=v;}
   else return;
   render();
@@ -300,11 +320,12 @@ main.addEventListener("change",function(e){
 
 /* ---------- load data ---------- */
 function get(u){return fetch(u,{cache:"no-cache"}).then(function(r){if(!r.ok)throw new Error(u+" "+r.status);return r.json();});}
-Promise.all([get("data/strings.json"),get("data/meta.json"),get("data/profiles.json")].concat(TOPICS.map(function(t){return get("data/pool_"+t[0]+".json");}))).then(function(res){
+Promise.all([get("data/strings.json"),get("data/meta.json"),get("data/profiles.json")].concat(TOPICS.map(function(t){return get("data/pool_"+t[0]+".json");})).concat([get("data/hiv_flags.json")])).then(function(res){
+  HIVF=res[3+TOPICS.length];
   S=res[0];META=res[1];EDGES=META.edges;SUMMARY=META.summary;SNAP=META.snapshot;PROFILES=res[2];
   TOPICS.forEach(function(t,i){POOLS[t[0]]=res[3+i];});
   var h=(location.hash||"").replace("#","");if(["home","profiles","how","about"].indexOf(h)>=0)st.view=h;
-  document.getElementById("tagline").textContent="Global KOL rankings · Cardiology and Endocrinology · 7 regions · snapshot "+SNAP;
+  document.getElementById("tagline").textContent="Global KOL rankings · Cardiology, Endocrinology and HIV · 7 regions · snapshot "+SNAP+(META.snapshot_hiv?" · HIV board "+META.snapshot_hiv:"");
   render();
 }).catch(function(err){main.innerHTML='<p class="muted">Could not load the leaderboard data. '+esc(err.message)+'</p>';});
 })();
